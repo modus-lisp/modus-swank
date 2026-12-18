@@ -81,6 +81,23 @@
 
 (defimplementation thread-alive-p (thread) (sb-thread:thread-alive-p thread))
 
+;; Named threads (micros' "Swank Sentinel").  Without these every CREATE-SERVER started
+;; another sentinel and none exited: a thread slot each, on a desk that has a dozen.
+(defvar *registered-threads* '())
+(defvar *registered-threads-lock* (sb-thread:make-mutex :name "registered threads"))
+
+(defimplementation register-thread (name thread)
+  (check-type name symbol)
+  (sb-thread:with-mutex (*registered-threads-lock*)
+    (setf *registered-threads* (remove name *registered-threads* :key #'car))
+    (when thread (push (cons name thread) *registered-threads*)))
+  nil)
+
+(defimplementation find-registered (name)
+  (sb-thread:with-mutex (*registered-threads-lock*)
+    (let ((thread (cdr (assoc name *registered-threads*))))
+      (and thread (sb-thread:thread-alive-p thread) thread))))
+
 ;;; Mailboxes, as the SBCL backend keeps them: a queue per thread under a mutex and a waitqueue.
 
 (defstruct (mailbox (:conc-name mailbox.))
