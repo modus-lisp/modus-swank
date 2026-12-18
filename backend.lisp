@@ -278,8 +278,21 @@
 
 (defvar *sldb-stack* nil "The backtrace at the debugger's entry, as frame name strings.")
 
+(defparameter *debugger-entry-frames*
+  '("%MAYBE-CALL-DEBUGGER-HOOKS" "%CALL-DEBUGGER-HOOKS" "INVOKE-DEBUGGER")
+  "Frames that are Modus calling the debugger hook.  The stack shown starts below the last of
+   them, at ERROR (or whatever signalled), as SBCL's does: the frames above are the hook,
+   micros' debugger and this function.")
+
+(defun user-frames (frames)
+  (let ((last (position-if (lambda (f)
+                             (some (lambda (p) (eql 0 (search p (princ-to-string f))))
+                                   *debugger-entry-frames*))
+                           frames :from-end t)))
+    (if last (nthcdr (1+ last) frames) frames)))
+
 (defimplementation call-with-debugging-environment (debugger-loop-fn)
-  (let ((*sldb-stack* (ignore-errors (rest (sb-debug:list-backtrace)))))
+  (let ((*sldb-stack* (ignore-errors (user-frames (rest (sb-debug:list-backtrace))))))
     (funcall debugger-loop-fn)))
 
 (defimplementation compute-backtrace (start end)
